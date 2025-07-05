@@ -1,0 +1,9 @@
+{
+    "Failed to load language file": "Failed to load language file",
+    "Request failed. status code: {0}, response: {1}": "Request failed. status code: {0}, response: {1}",
+    "Invalid response. missing exists field": "Invalid response. missing exists field",
+    "Failed to check player ban. name: {0}, xuid: {1}, uuid: {2}, client_id: {3}": "Failed to check player ban. name: {0}, xuid: {1}, uuid: {2}, client_id: {3}",
+    "UniteBan check failed. Please try again later.": "UniteBan check failed. Please try again later.",
+    "Unknown Reason": "Unknown Reason",
+    "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php": "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php"
+}
