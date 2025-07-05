@@ -1,5 +1,4 @@
 #include "unite_ban/UniteBan.h"
-#include "ll/api/io/LogLevel.h"
 #include <cpr/cpr.h>
 #include <ll/api/coro/CoroTask.h>
 #include <ll/api/coro/InterruptableSleep.h>
@@ -16,7 +15,6 @@
 #include <mc/network/ConnectionRequest.h>
 #include <mc/network/ServerNetworkHandler.h>
 #include <nlohmann/json.hpp>
-#include <optional>
 
 template <>
 struct fmt::formatter<mce::UUID> : fmt::formatter<std::string> {
@@ -49,12 +47,32 @@ public:
 public:
     Impl() {
         ll::coro::keepThis([&]() -> ll::coro::CoroTask<> {
-            auto sleep = mSleep;
+            auto sleep   = mSleep;
             auto running = mRunning;
             while (*running) {
                 co_await sleep->sleepFor(std::chrono::seconds(10));
                 if (!*running) break;
-                
+                ll::service::getServerNetworkHandler().transform(
+                    [&](ServerNetworkHandler& serverNetworkHandler) -> bool {
+                        for (auto& [source, connection] : *serverNetworkHandler.mClients) {
+                            mThreadPool.execute([&]() -> void {
+                                try {
+                                    if (auto result = checkBan(getRequestData(source, *connection->mPrimaryRequest));
+                                        result.has_value() && result->has_value()) {
+                                        serverNetworkHandler.disconnectClient(
+                                            source,
+                                            Connection::DisconnectFailReason::Kicked,
+                                            **result,
+                                            std::nullopt,
+                                            false
+                                        );
+                                    }
+                                } catch (...) {}
+                            });
+                        }
+                        return true;
+                    }
+                );
             }
             co_return;
         }).launch(mThreadPool);
@@ -85,6 +103,17 @@ public:
             })
             .value_or("127.0.0.1");
         // clang-format on
+    }
+    RequestData getRequestData(NetworkIdentifier const& source, ConnectionRequest const& request) {
+        return UniteBan::Impl::RequestData{
+            request.mGameServerToken->getXuid(false),
+            request.mGameServerToken->getIdentity().asString(),
+            request.getDeviceId(),
+            getClientIp(source),
+            std::as_const(request.mRawToken->mDataInfo)["LanguageCode"].asString(
+                std::string{ll::i18n::getDefaultLocaleCode()}
+            )
+        };
     }
     ll::Expected<std::optional<std::string>> checkBan(RequestData const& requestData) try {
         using namespace ll::i18n_literals;
@@ -164,17 +193,9 @@ LL_TYPE_INSTANCE_HOOK(
     impl.mThreadPool.execute([&]() -> void {
         using namespace ll::i18n_literals;
 
-        auto requestData = UniteBan::Impl::RequestData{
-            request.mGameServerToken->getXuid(false),
-            request.mGameServerToken->getIdentity().asString(),
-            request.getDeviceId(),
-            impl.getClientIp(source),
-            std::as_const(request.mRawToken->mDataInfo)["LanguageCode"].asString(
-                std::string{ll::i18n::getDefaultLocaleCode()}
-            )
-        };
+        auto requestData = impl.getRequestData(source, request);
+        auto result      = impl.checkBan(requestData);
 
-        auto result = impl.checkBan(requestData);
         if (!result.has_value()) { // 出现错误
             try {
                 auto& logger = ll::mod::NativeMod::current()->getLogger();

@@ -4,10 +4,8 @@
 namespace unite_ban {
 
 class UniteBan {
-public:
-    struct Impl;
-
 private:
+    struct Impl;
     std::unique_ptr<Impl> mImpl;
     UniteBan();
     ~UniteBan();
