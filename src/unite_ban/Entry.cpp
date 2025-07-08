@@ -1,6 +1,7 @@
 #include "unite_ban/Entry.h"
-#include <ll/api/mod/RegisterHelper.h>
+#include "unite_ban/UniteBan.h"
 #include <ll/api/i18n/I18n.h>
+#include <ll/api/mod/RegisterHelper.h>
 
 namespace unite_ban {
 
@@ -12,8 +13,9 @@ Entry& Entry::getInstance() {
 bool Entry::load() { return true; }
 
 bool Entry::enable() {
+    using namespace ll::i18n_literals;
     if (auto res = ll::i18n::getInstance().load(getSelf().getLangDir()); !res) {
-        getSelf().getLogger().error(ll::i18n::getInstance().get("Failed to load language file", {}));
+        getSelf().getLogger().error("Failed to load language file"_tr());
         res.error().log(getSelf().getLogger());
     }
     UniteBan::getInstance().enable();

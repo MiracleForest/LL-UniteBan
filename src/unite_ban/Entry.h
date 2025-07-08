@@ -1,5 +1,4 @@
 #pragma once
-#include "unite_ban/UniteBan.h"
 #include <ll/api/mod/NativeMod.h>
 
 namespace unite_ban {
@@ -11,7 +10,7 @@ public:
 
     Entry() : mSelf(*ll::mod::NativeMod::current()) {}
 
-    [[nodiscard]] ll::mod::NativeMod&        getSelf() const { return mSelf; }
+    [[nodiscard]] ll::mod::NativeMod& getSelf() const { return mSelf; }
 
     bool load();
     bool enable();
@@ -19,7 +18,7 @@ public:
     bool unload();
 
 private:
-    ll::mod::NativeMod&       mSelf;
+    ll::mod::NativeMod& mSelf;
 };
 
 } // namespace unite_ban

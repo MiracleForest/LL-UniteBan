@@ -3,9 +3,9 @@ add_rules("mode.debug", "mode.release")
 add_repositories("levimc-repo https://github.com/LiteLDev/xmake-repo.git")
 add_repositories("miracleforest-repo https://github.com/MiracleForest/xmake-repo.git")
 
-add_requires("levilamina 1.3.3", {configs = {target_type = "server"}})
+add_requires("levilamina 1.3.3", {configs = { target_type = "server" }})
+add_requires("poco 1.13.3", {configs = { net = true, shared = false }})
 add_requires("levibuildscript 0.4.1")
-add_requires("ilistenattentively 0.6.0")
 add_requires("cpr[ssl=y] 1.11.1")
 
 if not has_config("vs_runtime") then
@@ -31,7 +31,7 @@ target("UniteBan")
         "UNICODE",
         "_HAS_CXX23=1"
     )
-    add_packages("levilamina", "ilistenattentively", "cpr")
+    add_packages("levilamina", "poco", "cpr")
     set_exceptions("none")
     set_kind("shared")
     set_languages("cxx20")
@@ -39,6 +39,8 @@ target("UniteBan")
     add_headerfiles("src/**.h")
     add_files("src/**.cpp")
     add_includedirs("src")
+    add_defines("POCO_STATIC")
+    set_optimize("aggressive")
     after_build(function (target) 
         local target_path = path.join(os.projectdir(), "bin", target:name(), "lang")
         if os.exists(target_path) then

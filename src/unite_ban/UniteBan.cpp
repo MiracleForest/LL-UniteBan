@@ -1,12 +1,18 @@
 #include "unite_ban/UniteBan.h"
+#include <Poco/Net/NetworkInterface.h>
 #include <cpr/cpr.h>
+#include <ll/api/command/CommandHandle.h>
+#include <ll/api/command/CommandRegistrar.h>
+#include <ll/api/command/runtime/RuntimeOverload.h>
 #include <ll/api/coro/CoroTask.h>
 #include <ll/api/coro/InterruptableSleep.h>
 #include <ll/api/i18n/I18n.h>
+#include <ll/api/io/FileUtils.h>
 #include <ll/api/memory/Hook.h>
 #include <ll/api/mod/NativeMod.h>
-#include <ll/api/service/Bedrock.h>
 #include <ll/api/reflection/Serialization.h>
+#include <ll/api/service/Bedrock.h>
+#include <ll/api/service/PlayerInfo.h>
 #include <ll/api/thread/ServerThreadExecutor.h>
 #include <ll/api/thread/ThreadPoolExecutor.h>
 #include <mc/certificates/WebToken.h>
@@ -14,7 +20,15 @@
 #include <mc/deps/raknet/RakPeer.h>
 #include <mc/network/ConnectionRequest.h>
 #include <mc/network/ServerNetworkHandler.h>
+#include <mc/server/commands/CommandOrigin.h>
+#include <mc/server/commands/CommandPropertyBag.h>
+#include <mc/server/commands/CommandOutput.h>
+#include <mc/server/commands/MinecraftCommands.h>
+#include <mc/world/Minecraft.h>
+#include <mc/world/level/Level.h>
+#include <memory>
 #include <nlohmann/json.hpp>
+#include <optional>
 
 template <>
 struct fmt::formatter<mce::UUID> : fmt::formatter<std::string> {
@@ -31,9 +45,10 @@ struct OnClientAuthenticatedHook;
 struct UniteBan::Impl {
 public:
     struct RequestData {
+        std::string name;
         std::string xuid;
         mce::UUID   uuid;
-        std::string clientId;
+        std::string clientid;
         std::string ip;
         std::string language;
     };
@@ -76,11 +91,76 @@ public:
             }
             co_return;
         }).launch(mThreadPool);
+
+        using namespace ll::i18n_literals;
+        ll::command::CommandRegistrar::getInstance()
+            .getOrCreateCommand("cloudban", "Cloud ban"_tr(), CommandPermissionLevel::GameDirectors)
+            .runtimeOverload()
+            .required("name", ll::command::ParamKind::String)
+            .required("reason", ll::command::ParamKind::String)
+            .execute(
+                [this](CommandOrigin const& origin, CommandOutput& output, ll::command::RuntimeCommand const& self)
+                    -> void {
+                    auto name   = self["name"].get<ll::command::ParamKind::String>();
+                    auto reason = self["reason"].get<ll::command::ParamKind::String>();
+
+                    auto requestData = [&]() -> std::optional<RequestData> {
+                        if (auto* player = origin.getLevel()->getPlayer(name); player && !player->isSimulated()) {
+                            player->disconnect(
+                                "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php"_trl(
+                                    player->getLocaleCode(),
+                                    reason
+                                )
+                            );
+                            return getRequestData(player->getNetworkIdentifier(), *player->getConnectionRequest());
+                        } else if (auto info = ll::service::PlayerInfo::getInstance().fromName(name)) {
+                            return RequestData{name, info->xuid, info->uuid, "", "", ""};
+                        } else {
+                            return std::nullopt;
+                        }
+                    }();
+
+                    if (!requestData) return output.error("Failed to get player info"_tr());
+
+                    auto newOrigin = origin.clone();
+                    auto newOutput = std::make_shared<CommandOutput>(output);
+                    mThreadPool.execute([requestData, reason, &origin = newOrigin, output = newOutput, this]() -> void {
+                        if (auto result = uploadBan(*requestData, reason); result) {
+                            output->success("Successfully uploaded ban"_tr());
+                        } else {
+                            output->error("Failed to upload ban"_tr());
+                            result.error().log(*output);
+                        }
+                        ll::thread::ServerThreadExecutor::getDefault().execute([&origin, output]() -> void {
+                            // todo: fix this
+                            ll::service::getMinecraft()->mCommands->handleOutput(*origin, *output);
+                        });
+                    });
+                }
+            );
     }
     ~Impl() {
         *mRunning = false;
         mSleep->interrupt();
         mThreadPool.destroy(); // join all threads
+    }
+    ll::DenseSet<std::string> const& getMacs() {
+        static auto result = []() -> ll::DenseSet<std::string> {
+            // clang-format off
+            return Poco::Net::NetworkInterface::list()
+                | std::views::filter([](auto& mac) { return !mac.macAddress().empty(); })
+                | std::views::transform([](auto& iface) {
+                    return fmt::format("{0:X}", fmt::join(iface.macAddress(), "-"));
+                })
+                | std::ranges::to<ll::DenseSet<std::string>>();
+            // clang-format on
+        }();
+        return result;
+    }
+    std::string const& getServiceUuid() {
+        static std::string serverUuid =
+            *ll::file_utils::readFile(ll::mod::getModsRoot() / u8"LeviLamina" / u8"data" / u8"statisticsUuid");
+        return serverUuid;
     }
     std::string getClientIp(NetworkIdentifier const& networkIdentifier) {
         // clang-format off
@@ -105,7 +185,8 @@ public:
         // clang-format on
     }
     RequestData getRequestData(NetworkIdentifier const& source, ConnectionRequest const& request) {
-        return UniteBan::Impl::RequestData{
+        return RequestData{
+            request.mGameServerToken->getIdentityName(),
             request.mGameServerToken->getXuid(false),
             request.mGameServerToken->getIdentity().asString(),
             request.getDeviceId(),
@@ -145,10 +226,12 @@ public:
 
         auto data = nlohmann::json::parse(response.text);
         if (!data.contains("exists") || !data["exists"].is_boolean()) {
-            return ll::makeStringError("Invalid response. missing exists field"_tr());
+            return ll::makeStringError("Invalid response. missing {0} field"_tr("exists"));
         }
 
         if (data["exists"].get<bool>()) {
+            mThreadPool.execute([requestData, this]() -> void { uploadBan(requestData); });
+
             // clang-format off
             return "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php"_trl(
                 requestData.language,
@@ -160,6 +243,75 @@ public:
         }
 
         return std::nullopt;
+    } catch (...) {
+        return ll::makeExceptionError();
+    }
+    ll::Expected<> uploadBan(RequestData const& requestData, std::string const& reason = "") try {
+        using namespace ll::i18n_literals;
+
+        auto& logger = ll::mod::NativeMod::current()->getLogger();
+        if (logger.shouldLog(ll::io::LogLevel::Debug)) {
+            // clang-format of
+            logger.debug(
+                "Request: {0}",
+                ll::reflection::serialize<nlohmann::json>(requestData).transform(
+                    [&](nlohmann::json const& json) -> nlohmann::json {
+                        auto result = nlohmann::json{
+                            {"mac", *getMacs().begin()},
+                            {"token", getServiceUuid()},
+                            {"reason", reason}
+                        };
+                        result.merge_patch(json);
+                        return result;
+                    }
+                )->dump()
+            );
+            // clang-format on
+        }
+
+        // clang-format off
+        auto response = cpr::Post(
+            cpr::Url{
+                "http://uniteban.xyz:19132/innerapi.php"
+            },
+            cpr::Body{
+                ll::reflection::serialize<nlohmann::json>(requestData).transform(
+                    [&](nlohmann::json const& json) -> nlohmann::json {
+                        auto result = nlohmann::json{
+                            {"mac", *getMacs().begin()},
+                            {"token", getServiceUuid()},
+                            {"reason", reason}
+                        };
+                        result.merge_patch(json);
+                        return result;
+                    }
+                )->dump()
+            },
+            cpr::Header{{"Accept", "application/json"}, {"Content-Type", "application/json"}}
+        );
+        // clang-format on
+
+        if (logger.shouldLog(ll::io::LogLevel::Debug)) {
+            logger.debug("Response: {0}", response.text);
+        }
+
+        if (response.status_code != 200) {
+            return ll::makeStringError(
+                "Request failed. status code: {0}, response: {1}"_tr(response.status_code, response.text)
+            );
+        }
+        auto data = nlohmann::json::parse(response.text);
+        if (!data.contains("status") || !data["status"].is_string()) {
+            return ll::makeStringError("Invalid response. missing {0} field"_tr("status"));
+        }
+
+        if (data["status"].get<std::string>() != "success") {
+            return ll::makeStringError(
+                "Upload failed. response: {0}"_tr(ll::i18n::getInstance().get(data["status"].get<std::string>(), {}))
+            );
+        }
+
+        return {};
     } catch (...) {
         return ll::makeExceptionError();
     }
