@@ -10,6 +10,7 @@
     "Failed to get player info": "Failed to get player info",
     "Successfully uploaded ban": "Successfully uploaded ban",
     "Failed to upload ban": "Failed to upload ban",
+    "Invalid token. Access denied.": "Invalid token. Access denied.",
     "Unknown Reason": "Unknown Reason",
     "Invalid MAC address format or token length (must be 32 characters)": "Invalid MAC address format or token length (must be 32 characters)",
     "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php": "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php"
