@@ -21,14 +21,11 @@
 #include <mc/network/ConnectionRequest.h>
 #include <mc/network/ServerNetworkHandler.h>
 #include <mc/server/commands/CommandOrigin.h>
-#include <mc/server/commands/CommandPropertyBag.h>
 #include <mc/server/commands/CommandOutput.h>
 #include <mc/server/commands/MinecraftCommands.h>
 #include <mc/world/Minecraft.h>
 #include <mc/world/level/Level.h>
-#include <memory>
 #include <nlohmann/json.hpp>
-#include <optional>
 
 template <>
 struct fmt::formatter<mce::UUID> : fmt::formatter<std::string> {
@@ -122,20 +119,23 @@ public:
 
                     if (!requestData) return output.error("Failed to get player info"_tr());
 
-                    auto newOrigin = origin.clone();
-                    auto newOutput = std::make_shared<CommandOutput>(output);
-                    mThreadPool.execute([requestData, reason, &origin = newOrigin, output = newOutput, this]() -> void {
-                        if (auto result = uploadBan(*requestData, reason); result) {
-                            output->success("Successfully uploaded ban"_tr());
-                        } else {
-                            output->error("Failed to upload ban"_tr());
-                            result.error().log(*output);
+                    mThreadPool.execute(
+                        [requestData,
+                         reason,
+                         origin = std::shared_ptr{origin.clone()},
+                         output = std::make_shared<CommandOutput>(output),
+                         this]() -> void {
+                            if (auto result = uploadBan(*requestData, reason); result) {
+                                output->success("Successfully uploaded ban"_tr());
+                            } else {
+                                output->error("Failed to upload ban"_tr());
+                                result.error().log(*output);
+                            }
+                            ll::thread::ServerThreadExecutor::getDefault().execute([origin, output]() -> void {
+                                ll::service::getMinecraft()->mCommands->handleOutput(*origin, *output);
+                            });
                         }
-                        ll::thread::ServerThreadExecutor::getDefault().execute([&origin, output]() -> void {
-                            // todo: fix this
-                            ll::service::getMinecraft()->mCommands->handleOutput(*origin, *output);
-                        });
-                    });
+                    );
                 }
             );
     }
@@ -157,9 +157,12 @@ public:
         }();
         return result;
     }
-    std::string const& getServiceUuid() {
-        static std::string serverUuid =
-            *ll::file_utils::readFile(ll::mod::getModsRoot() / u8"LeviLamina" / u8"data" / u8"statisticsUuid");
+    std::string const& getToken() {
+        static std::string serverUuid = ll::string_utils::replaceAll(
+            *ll::file_utils::readFile(ll::mod::getModsRoot() / u8"LeviLamina" / u8"data" / u8"statisticsUuid"),
+            "-",
+            ""
+        );
         return serverUuid;
     }
     std::string getClientIp(NetworkIdentifier const& networkIdentifier) {
@@ -218,11 +221,11 @@ public:
             logger.debug("Response: {0}", response.text);
         }
 
-        if (response.status_code != 200) {
-            return ll::makeStringError(
-                "Request failed. status code: {0}, response: {1}"_tr(response.status_code, response.text)
-            );
-        }
+        // if (response.status_code != 200) {
+        //     return ll::makeStringError(
+        //         "Request failed. status code: {0}, response: {1}"_tr(response.status_code, response.text)
+        //     );
+        // }
 
         auto data = nlohmann::json::parse(response.text);
         if (!data.contains("exists") || !data["exists"].is_boolean()) {
@@ -258,7 +261,7 @@ public:
                     [&](nlohmann::json const& json) -> nlohmann::json {
                         auto result = nlohmann::json{
                             {"mac", *getMacs().begin()},
-                            {"token", getServiceUuid()},
+                            {"token", getToken()},
                             {"reason", reason}
                         };
                         result.merge_patch(json);
@@ -279,7 +282,7 @@ public:
                     [&](nlohmann::json const& json) -> nlohmann::json {
                         auto result = nlohmann::json{
                             {"mac", *getMacs().begin()},
-                            {"token", getServiceUuid()},
+                            {"token", getToken()},
                             {"reason", reason}
                         };
                         result.merge_patch(json);
@@ -295,11 +298,12 @@ public:
             logger.debug("Response: {0}", response.text);
         }
 
-        if (response.status_code != 200) {
-            return ll::makeStringError(
-                "Request failed. status code: {0}, response: {1}"_tr(response.status_code, response.text)
-            );
-        }
+        // if (response.status_code != 200) {
+        //     return ll::makeStringError(
+        //         "Request failed. status code: {0}, response: {1}"_tr(response.status_code, response.text)
+        //     );
+        // }
+
         auto data = nlohmann::json::parse(response.text);
         if (!data.contains("status") || !data["status"].is_string()) {
             return ll::makeStringError("Invalid response. missing {0} field"_tr("status"));
@@ -307,7 +311,7 @@ public:
 
         if (data["status"].get<std::string>() != "success") {
             return ll::makeStringError(
-                "Upload failed. response: {0}"_tr(ll::i18n::getInstance().get(data["status"].get<std::string>(), {}))
+                "Upload failed. response: {0}"_tr(ll::i18n::getInstance().get(data["message"].get<std::string>(), {}))
             );
         }
 

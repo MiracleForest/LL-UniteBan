@@ -11,5 +11,6 @@
     "Successfully uploaded ban": "Successfully uploaded ban",
     "Failed to upload ban": "Failed to upload ban",
     "Unknown Reason": "Unknown Reason",
+    "Invalid MAC address format or token length (must be 32 characters)": "Invalid MAC address format or token length (must be 32 characters)",
     "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php": "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php"
 }
