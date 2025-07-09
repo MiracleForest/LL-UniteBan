@@ -6,6 +6,7 @@
     "Upload failed. response: {0}": "Upload failed. response: {0}",
     "UniteBan check failed. Please try again later.": "UniteBan check failed. Please try again later.",
     "Permission denied. New record created.": "Permission denied. New record created.",
+    "Permission denied. Device not authorized.": "Permission denied. Device not authorized.",
     "Insufficient parameters": "Insufficient parameters",
     "Failed to get player info": "Failed to get player info",
     "Successfully uploaded ban": "Successfully uploaded ban",
