@@ -130,7 +130,7 @@ public:
                         }
                     }();
 
-                    if (!requestData) return output.error("Failed to get player info"_tr());
+                    if (!requestData) return output.error("Failed to get player info"_trl(getLanguageCode(origin)));
 
                     mThreadPool.execute(
                         [requestData,
@@ -138,10 +138,10 @@ public:
                          origin = std::shared_ptr{origin.clone()},
                          output = std::make_shared<CommandOutput>(output),
                          this]() -> void {
-                            if (auto result = uploadBan(*requestData, reason); result) {
-                                output->success("Successfully uploaded ban"_tr());
+                            if (auto result = uploadBan(*requestData, reason, getLanguageCode(*origin)); result) {
+                                output->success("Successfully uploaded ban"_trl(getLanguageCode(*origin)));
                             } else {
-                                output->error("Failed to upload ban"_tr());
+                                output->error("Failed to upload ban"_trl(getLanguageCode(*origin)));
                                 result.error().log(*output);
                             }
                             ll::thread::ServerThreadExecutor::getDefault().execute([origin, output]() -> void {
@@ -209,6 +209,12 @@ public:
             )
         };
     }
+    std::string getLanguageCode(CommandOrigin const& origin) {
+        if (auto* entity = origin.getEntity(); entity && entity->isPlayer()) {
+            return static_cast<Player*>(entity)->getLocaleCode();
+        }
+        return std::string{ll::i18n::getDefaultLocaleCode()};
+    }
     ll::Expected<std::optional<std::string>> checkBan(RequestData const& requestData) try {
         using namespace ll::i18n_literals;
 
@@ -262,7 +268,8 @@ public:
     } catch (...) {
         return ll::makeExceptionError();
     }
-    ll::Expected<> uploadBan(RequestData const& requestData, std::string const& reason = "") try {
+    ll::Expected<>
+    uploadBan(RequestData const& requestData, std::string const& reason = "", std::string const& language = "") try {
         using namespace ll::i18n_literals;
 
         auto& logger = ll::mod::NativeMod::current()->getLogger();
@@ -321,13 +328,14 @@ public:
 
         auto data = nlohmann::json::parse(response.text);
         if (!data.contains("status") || !data["status"].is_string()) {
-            return ll::makeStringError("Invalid response. missing {0} field"_tr("status"));
+            return ll::makeStringError("Invalid response. missing {0} field"_trl(language, "status"));
         }
 
         if (data["status"].get<std::string>() != "success") {
-            return ll::makeStringError(
-                "Upload failed. response: {0}"_tr(ll::i18n::getInstance().get(data["message"].get<std::string>(), {}))
-            );
+            return ll::makeStringError("Upload failed. response: {0}"_trl(
+                language,
+                ll::i18n::getInstance().get(data["message"].get<std::string>(), language)
+            ));
         }
 
         return {};
