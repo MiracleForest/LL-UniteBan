@@ -40,6 +40,7 @@ public:
         std::string xuid;
         mce::UUID   uuid;
         std::string clientid;
+        std::string pfid;
         std::string ip;
         std::string language;
     };
@@ -124,7 +125,7 @@ public:
                             );
                             return getRequestData(player->getNetworkIdentifier(), *player->getConnectionRequest());
                         } else if (auto info = ll::service::PlayerInfo::getInstance().fromName(name)) {
-                            return RequestData{name, info->xuid, info->uuid, "", "", ""};
+                            return RequestData{name, info->xuid, info->uuid, "", "", "", ""};
                         } else {
                             return std::nullopt;
                         }
@@ -203,6 +204,7 @@ public:
             request.mGameServerToken->getXuid(false),
             request.mGameServerToken->getIdentity().asString(),
             request.getDeviceId(),
+            request.getPlayFabIdUnverified(),
             getClientIp(source),
             std::as_const(request.mRawToken->mDataInfo)["LanguageCode"].asString(
                 std::string{ll::i18n::getDefaultLocaleCode()}
