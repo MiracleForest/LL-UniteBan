@@ -182,19 +182,15 @@ public:
     std::string getClientIp(NetworkIdentifier const& networkIdentifier) {
         // clang-format off
         return ll::service::getRakPeer()
-            .and_then([&](auto& peer) -> std::optional<std::string> {
+            .and_then([&](RakNet::RakPeer& peer) -> std::optional<std::string> {
                 if (
                     auto address = peer.GetSystemAddressFromGuid(networkIdentifier.mGuid);
                     address != RakNet::UNASSIGNED_SYSTEM_ADDRESS()
                 ) {
-                    auto result =
-                        std::ranges::views::split(address.ToString('|'), '|')
-                        | std::views::transform([](auto&& part) {
-                                return std::string_view{part.begin(), part.end()};
-                            })
-                        | std::views::take(1)
-                        | std::ranges::to<std::vector>();
-                    return result.empty() ? std::nullopt : std::optional{std::string{result[0]}};
+                    auto ipAndPort = address.ToString('|');
+                    return ipAndPort.find('|') != std::string::npos
+                        ? std::optional{ipAndPort.substr(0, ipAndPort.find('|'))}
+                        : std::nullopt;
                 }
                 return std::nullopt;
             })
