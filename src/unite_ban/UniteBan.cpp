@@ -6,6 +6,8 @@
 #include <ll/api/command/runtime/RuntimeOverload.h>
 #include <ll/api/coro/CoroTask.h>
 #include <ll/api/coro/InterruptableSleep.h>
+#include <ll/api/event/EventBus.h>
+#include <ll/api/event/player/PlayerConnectEvent.h>
 #include <ll/api/i18n/I18n.h>
 #include <ll/api/io/FileUtils.h>
 #include <ll/api/memory/Hook.h>
@@ -27,14 +29,6 @@
 #include <mc/world/level/Level.h>
 #include <nlohmann/json.hpp>
 
-template <>
-struct fmt::formatter<mce::UUID> : fmt::formatter<std::string> {
-    template <class FormatContext>
-    auto format(mce::UUID const& t, FormatContext& ctx) const {
-        return formatter<std::string>::format(t.asString(), ctx);
-    }
-};
-
 namespace unite_ban {
 
 struct OnClientAuthenticatedHook;
@@ -51,6 +45,8 @@ public:
     };
 
 public:
+    ll::DenseSet<std::string>                            mPlayerNames;
+    ll::event::ListenerPtr                               mListener;
     ll::memory::HookRegistrar<OnClientAuthenticatedHook> mHooks;
     std::shared_ptr<ll::coro::InterruptableSleep>        mSleep{std::make_shared<ll::coro::InterruptableSleep>()};
     std::shared_ptr<bool>                                mRunning{std::make_shared<bool>(true)};
@@ -89,11 +85,28 @@ public:
             co_return;
         }).launch(mThreadPool);
 
+        mListener = ll::event::EventBus::getInstance().emplaceListener<ll::event::PlayerConnectEvent>(
+            [&](ll::event::PlayerConnectEvent& event) -> void {
+                if (auto realName = event.self().getRealName(); !mPlayerNames.contains(realName)) {
+                    mPlayerNames.insert(realName);
+                    ll::command::CommandRegistrar::getInstance().addSoftEnumValues("OfflinePlayer", {realName});
+                }
+            }
+        );
+
+        for (auto& info : ll::service::PlayerInfo::getInstance().entries()) {
+            mPlayerNames.insert(info.name);
+        }
+        ll::command::CommandRegistrar::getInstance().tryRegisterSoftEnum(
+            "OfflinePlayer",
+            {mPlayerNames.begin(), mPlayerNames.end()}
+        );
+
         using namespace ll::i18n_literals;
         ll::command::CommandRegistrar::getInstance()
             .getOrCreateCommand("cloudban", "Cloud ban"_tr(), CommandPermissionLevel::GameDirectors)
             .runtimeOverload()
-            .required("name", ll::command::ParamKind::String)
+            .required("name", ll::command::ParamKind::SoftEnum, "OfflinePlayer")
             .required("reason", ll::command::ParamKind::String)
             .execute(
                 [this](CommandOrigin const& origin, CommandOutput& output, ll::command::RuntimeCommand const& self)
@@ -140,6 +153,7 @@ public:
             );
     }
     ~Impl() {
+        ll::event::EventBus::getInstance().removeListener(mListener);
         *mRunning = false;
         mSleep->interrupt();
         mThreadPool.destroy(); // join all threads
@@ -257,17 +271,17 @@ public:
             // clang-format of
             logger.debug(
                 "Request: {0}",
-                ll::reflection::serialize<nlohmann::json>(requestData).transform(
-                    [&](nlohmann::json const& json) -> nlohmann::json {
+                ll::reflection::serialize<nlohmann::json>(requestData)
+                    .transform([&](nlohmann::json const& json) -> nlohmann::json {
                         auto result = nlohmann::json{
-                            {"mac", *getMacs().begin()},
-                            {"token", getToken()},
-                            {"reason", reason}
+                            {"mac",    getMacs() },
+                            {"token",  getToken()},
+                            {"reason", reason    }
                         };
                         result.merge_patch(json);
                         return result;
-                    }
-                )->dump()
+                    })
+                    ->dump()
             );
             // clang-format on
         }
