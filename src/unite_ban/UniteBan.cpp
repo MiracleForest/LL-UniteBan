@@ -227,7 +227,10 @@ public:
                 "http://uniteban.xyz:19132/api.php"
             },
             cpr::Body{ll::reflection::serialize<nlohmann::json>(requestData)->dump()},
-            cpr::Header{{"Accept", "application/json"}, {"Content-Type", "application/json"}}
+            cpr::Header{
+                {"Accept", "application/json"},
+                {"Content-Type", "application/json"}
+            }
         );
         // clang-format on
 
@@ -292,19 +295,21 @@ public:
                 "http://uniteban.xyz:19132/innerapi.php"
             },
             cpr::Body{
-                ll::reflection::serialize<nlohmann::json>(requestData).transform(
-                    [&](nlohmann::json const& json) -> nlohmann::json {
+                ll::reflection::serialize<nlohmann::json>(requestData)
+                    .transform([&](nlohmann::json const& json) -> nlohmann::json {
                         auto result = nlohmann::json{
-                            {"mac", *getMacs().begin()},
-                            {"token", getToken()},
-                            {"reason", reason}
+                            {"mac",    getMacs() },
+                            {"token",  getToken()},
+                            {"reason", reason    }
                         };
                         result.merge_patch(json);
                         return result;
-                    }
-                )->dump()
+                    })->dump()
             },
-            cpr::Header{{"Accept", "application/json"}, {"Content-Type", "application/json"}}
+            cpr::Header{
+                {"Accept", "application/json"},
+                {"Content-Type", "application/json"}
+            }
         );
         // clang-format on
 
