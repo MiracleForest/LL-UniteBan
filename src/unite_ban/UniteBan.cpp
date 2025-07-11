@@ -1,4 +1,5 @@
 #include "unite_ban/UniteBan.h"
+#include "ll/api/command/runtime/ParamKind.h"
 #include <Poco/Net/NetworkInterface.h>
 #include <cpr/cpr.h>
 #include <ll/api/command/CommandHandle.h>
@@ -112,7 +113,7 @@ public:
             .execute(
                 [this](CommandOrigin const& origin, CommandOutput& output, ll::command::RuntimeCommand const& self)
                     -> void {
-                    auto name   = self["name"].get<ll::command::ParamKind::String>();
+                    auto name   = self["name"].get<ll::command::ParamKind::SoftEnum>();
                     auto reason = self["reason"].get<ll::command::ParamKind::String>();
 
                     auto requestData = [&]() -> std::optional<RequestData> {
