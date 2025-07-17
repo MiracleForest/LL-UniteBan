@@ -2,5 +2,7 @@
     "name": "${modName}",
     "entry": "${modFile}",
     "version": "${modVersion}",
-    "type": "native"
+    "type": "native",
+    "description": "跨服联合封禁黑名单",
+    "author": "啥也不会的子沐呀"
 }

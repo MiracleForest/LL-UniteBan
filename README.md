@@ -1,26 +1,29 @@
-# LeviLamina Mod Template
+UniteBan —— 跨服联合封禁黑名单
+本插件通过云端黑名单对接插件端实现多服联合封禁玩家
 
-Mod Template for LeviLamina
+插件官网
 
-## Usage
+<http://uniteban.xyz:19132/>
 
-For detailed instructions, see the [LeviLamina Documentation](https://lamina.levimc.org/developer_guides/tutorials/create_your_first_mod/)
+黑名单玩家列表
 
-1. Generate a new repository from this template
-2. Clone the new repository
-3. Change the mod name and the expected LeviLamina version in `xmake.lua`
-4. Add your code.
-5. Run `xmake f -y -p windows -a x64 -m release` in the root of the repository
-6. Run `xmake` to build the mod.
+<http://uniteban.xyz:19132/blacklist.php>
 
-After a successful build, you will find mod in `bin/`
+插件功能
+当玩家处于联合封禁黑名单内
+若玩家进入服务器将自动踢出并提示
 
-## Contributing
+插件指令
+/cloudban 玩家名 原因
+（如/cloudban PHEyeji 拆家)
+可将玩家上传到云端黑名单
 
-Ask questions by creating an issue.
+上传云端黑名单需要进 QQ 群获取授权
+点击链接加入群聊【联合封禁 BECloudBlackList】：<https://qm.qq.com/q/9drtPyFb5m>
+只需对服务器进行一次授权，之后上传玩家无需再次审核授权，自动上传
 
-PRs accepted.
+欢迎各位广大服主前来使用
 
-## License
+![1749878330198.webp](https://www.minebbs.com/attachments/webp.102001/ "1749878330198.webp")
 
-CC0-1.0 © LeviMC(LiteLDev)
+![1749878336707.webp](https://www.minebbs.com/attachments/webp.102002/ "1749878336707.webp")

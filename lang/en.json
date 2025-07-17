@@ -4,7 +4,7 @@
     "Invalid response. missing {0} field": "Invalid response. missing {0} field",
     "Failed to check player ban. data: {0}": "Failed to check player ban. data: {0}",
     "Upload failed. response: {0}": "Upload failed. response: {0}",
-    "UniteBan check failed. Please try again later.": "UniteBan check failed. Please try again later.",
+    "UniteBan check failed. Please try again later.": "§沐§cUniteBan check failed. Please try again later.",
     "Permission denied. New record created.": "Permission denied. New record created.",
     "Permission denied. Device not authorized.": "Permission denied. Device not authorized.",
     "Insufficient parameters": "Insufficient parameters",
@@ -14,5 +14,5 @@
     "Invalid token. Access denied.": "Invalid token. Access denied.",
     "Unknown Reason": "Unknown Reason",
     "Invalid MAC address format or token length (must be 32 characters)": "Invalid MAC address format or token length (must be 32 characters)",
-    "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php": "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php"
+    "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php": "§沐§l§c               You have been banned.               \n§a{0:^50}\n§b                  Complaint link                  \n§6         http://uniteban.xyz:19132/appeal.php         "
 }

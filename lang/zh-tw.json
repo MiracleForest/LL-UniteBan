@@ -1,0 +1,18 @@
+{
+    "Failed to load language file": "語言檔案載入失敗",
+    "Request failed. status code: {0}, response: {1}": "請求失敗。狀態碼: {0}, 回應內容: {1}",
+    "Invalid response. missing {0} field": "回應無效。缺少欄位: {0}",
+    "Failed to check player ban. data: {0}": "檢查玩家封禁狀態失敗。資料: {0}",
+    "Upload failed. response: {0}": "上傳封禁請求失敗。回應內容: {0}",
+    "UniteBan check failed. Please try again later.": "§cUniteBan 檢查失敗，請稍後重試",
+    "Permission denied. New record created.": "權限不足。已建立新記錄",
+    "Permission denied. Device not authorized.": "權限不足。裝置未授權",
+    "Insufficient parameters": "參數不足",
+    "Failed to get player info": "取得玩家資訊失敗",
+    "Successfully uploaded ban": "封禁請求上傳成功",
+    "Failed to upload ban": "封禁請求上傳失敗",
+    "Invalid token. Access denied.": "憑證無效。存取遭拒",
+    "Unknown Reason": "未知原因",
+    "Invalid MAC address format or token length (must be 32 characters)": "MAC位址格式或憑證長度無效（必須為32字元）",
+    "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php": "§l§c                   您已被封禁                   \n§a{0:^48}\n§b                    申訴連結                    \n§6        http://uniteban.xyz:19132/appeal.php        "
+}
