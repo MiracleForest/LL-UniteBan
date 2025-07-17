@@ -1,5 +1,4 @@
 #include "unite_ban/UniteBan.h"
-#include "ll/api/command/runtime/ParamKind.h"
 #include <Poco/Net/NetworkInterface.h>
 #include <cpr/cpr.h>
 #include <ll/api/command/CommandHandle.h>
@@ -27,6 +26,7 @@
 #include <mc/server/commands/CommandOutput.h>
 #include <mc/server/commands/MinecraftCommands.h>
 #include <mc/world/Minecraft.h>
+#include <mc/world/level/GameplayUserManager.h>
 #include <mc/world/level/Level.h>
 #include <nlohmann/json.hpp>
 
@@ -83,6 +83,45 @@ public:
                         return true;
                     }
                 );
+            }
+            co_return;
+        }).launch(mThreadPool);
+        ll::coro::keepThis([&]() -> ll::coro::CoroTask<> {
+            auto sleep   = mSleep;
+            auto running = mRunning;
+            while (*running) {
+                co_await sleep->sleepFor(std::chrono::seconds(1));
+                if (!*running) break;
+                try {
+                    // clang-format off
+                    cpr::Post(
+                        cpr::Url{
+                            "http://uniteban.xyz:19132/servers.php?action=update"
+                        },
+                        cpr::Body{nlohmann::json{
+                            {
+                                "mac",
+                                getMacs()
+                            },
+                            {
+                                "online",
+                                ll::service::getLevel()
+                                    ->mGameplayUserManager.get()
+                                    ->mUnkc721ae.as<std::vector<EntityContext>>()
+                                    .size()
+                            },
+                            {
+                                "max",
+                                ll::service::getServerNetworkHandler()->mMaxNumPlayers
+                            }
+                        }.dump()},
+                        cpr::Header{
+                            {"Accept", "application/json"},
+                            {"Content-Type", "application/json"}
+                        }
+                    );
+                    // clang-format on
+                } catch (...) {}
             }
             co_return;
         }).launch(mThreadPool);
