@@ -7,11 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2025-07-17
+
+### Changed
+
+- Adapted to LeviLamina 1.4.0 and bds 1.21.93.1 @zimuya4153
+
 ## [1.0.0] - 2025-07-17
 
 ### Added
 
 - Initial release @zimuya4153
 
-[Unreleased]: https://github.com/ZMBlocks/LL-UniteBan/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/ZMBlocks/LL-UniteBan/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/ZMBlocks/LL-UniteBan/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ZMBlocks/LL-UniteBan/releases/tag/v1.0.0

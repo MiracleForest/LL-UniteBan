@@ -3,7 +3,7 @@ add_rules("mode.debug", "mode.release")
 add_repositories("levimc-repo https://github.com/LiteLDev/xmake-repo.git")
 add_repositories("miracleforest-repo https://github.com/MiracleForest/xmake-repo.git")
 
-add_requires("levilamina 1.3.3", {configs = { target_type = "server" }})
+add_requires("levilamina 1.4.0", {configs = { target_type = "server" }})
 add_requires("poco 1.13.3", {configs = { net = true, shared = false }})
 add_requires("levibuildscript 0.4.1")
 add_requires("cpr[ssl=y] 1.11.1")

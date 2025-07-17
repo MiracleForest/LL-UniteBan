@@ -240,9 +240,9 @@ public:
     }
     RequestData getRequestData(NetworkIdentifier const& source, ConnectionRequest const& request) {
         return RequestData{
-            request.mGameServerToken->getIdentityName(),
-            request.mGameServerToken->getXuid(false),
-            request.mGameServerToken->getIdentity().asString(),
+            request.mLegacyMultiplayerToken->getIdentityName(),
+            request.mLegacyMultiplayerToken->getXuid(false),
+            request.mLegacyMultiplayerToken->getIdentity(),
             request.getDeviceId(),
             request.getPlayFabIdUnverified(),
             getClientIp(source),
