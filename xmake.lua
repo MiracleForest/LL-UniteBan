@@ -29,7 +29,8 @@ target("UniteBan")
     add_defines(
         "NOMINMAX",
         "UNICODE",
-        "_HAS_CXX23=1"
+        "_HAS_CXX23=1",
+        "UBA_EXPORT"
     )
     add_packages("levilamina", "poco", "cpr")
     set_exceptions("none")
