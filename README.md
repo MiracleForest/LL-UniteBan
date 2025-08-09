@@ -4,11 +4,11 @@
 
 ## 插件官网
 
-<http://uniteban.xyz:19132/>
+<https://uniteban.mcwaf.cn/>
 
 ## 黑名单玩家列表
 
-<http://uniteban.xyz:19132/blacklist.php>
+<https://uniteban.mcwaf.cn/blacklist.php>
 
 ## 插件功能
 
