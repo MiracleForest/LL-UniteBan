@@ -22,6 +22,7 @@
 #include <mc/deps/raknet/RakPeer.h>
 #include <mc/network/ConnectionRequest.h>
 #include <mc/network/ServerNetworkHandler.h>
+#include <mc/server/PropertiesSettings.h>
 #include <mc/server/commands/CommandOrigin.h>
 #include <mc/server/commands/CommandOutput.h>
 #include <mc/server/commands/MinecraftCommands.h>
@@ -107,28 +108,44 @@ public:
             while (*running) {
                 co_await sleep->sleepFor(std::chrono::seconds(1));
                 if (!*running) break;
+                // clang-format off
+                static auto& users = *ll::service::getServerNetworkHandler()->mClients;
+                static auto ports = ll::service::getPropertiesSettings()
+                    .transform([](PropertiesSettings& settings) {
+                        return std::pair{settings.mServerPort, settings.mServerPortv6};
+                    })
+                    .value_or({19132, 19133});
+                static auto& maxNumPlayers = ll::service::getServerNetworkHandler()->mMaxNumPlayers;
+
                 try {
-                    // clang-format off
                     cpr::Post(
                         cpr::Url{
-                            "https://uniteban.mcwaf.cn/servers.php?action=update"
+                            "http://uniteban.xyz:19132/servers.php?action=update"
                         },
                         cpr::Timeout{3000},
                         cpr::Body{nlohmann::json{
+                            {"mac", getMacs()},
+                            {"token", getToken()},
+                            {"portV4", ports.first},
+                            {"portV6", ports.second},
+                            {"online", users.size()},
+                            {"max", maxNumPlayers},
                             {
-                                "mac",
-                                getMacs()
-                            },
-                            {
-                                "online",
-                                ll::service::getLevel()
-                                    ->mGameplayUserManager.get()
-                                    ->mUnkc721ae.as<std::vector<EntityContext>>()
-                                    .size()
-                            },
-                            {
-                                "max",
-                                ll::service::getServerNetworkHandler()->mMaxNumPlayers
+                                "players", 
+                                [&]() -> nlohmann::json {
+                                    auto result = nlohmann::json::array();
+                                    for (auto& [source, connection] : users) {
+                                        result.push_back(
+                                            ll::reflection::serialize<nlohmann::json>(
+                                                getRequestData(
+                                                    source,
+                                                    *connection->mPrimaryRequest
+                                                )
+                                            ).value()
+                                        );
+                                    }
+                                    return result;
+                                }()
                             }
                         }.dump()},
                         cpr::Header{
@@ -136,8 +153,8 @@ public:
                             {"Content-Type", "application/json"}
                         }
                     );
-                    // clang-format on
                 } catch (...) {}
+                // clang-format on
             }
             co_return;
         }).launch(mThreadPool);
