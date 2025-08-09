@@ -1,6 +1,7 @@
 {
     "Failed to load language file": "語言檔案載入失敗",
-    "Request failed. status code: {0}, response: {1}": "請求失敗。狀態碼: {0}, 回應內容: {1}",
+    "Failed to load config file": "設定檔案載入失敗",
+    "Request failed. status code: {0}": "請求失敗。狀態碼: {0}",
     "Invalid response. missing {0} field": "回應無效。缺少欄位: {0}",
     "Failed to check player ban. data: {0}": "檢查玩家封禁狀態失敗。資料: {0}",
     "Upload failed. response: {0}": "上傳封禁請求失敗。回應內容: {0}",

@@ -2,6 +2,7 @@
 #include "unite_ban/Event.h"
 #include <Poco/Net/NetworkInterface.h>
 #include <cpr/cpr.h>
+#include <ll/api/Config.h>
 #include <ll/api/command/CommandHandle.h>
 #include <ll/api/command/CommandRegistrar.h>
 #include <ll/api/command/runtime/RuntimeOverload.h>
@@ -12,11 +13,11 @@
 #include <ll/api/io/FileUtils.h>
 #include <ll/api/memory/Hook.h>
 #include <ll/api/mod/NativeMod.h>
-#include <ll/api/reflection/Serialization.h>
 #include <ll/api/service/Bedrock.h>
 #include <ll/api/service/PlayerInfo.h>
 #include <ll/api/thread/ServerThreadExecutor.h>
 #include <ll/api/thread/ThreadPoolExecutor.h>
+#include <ll/api/utils/ErrorUtils.h>
 #include <ll/api/utils/RandomUtils.h>
 #include <mc/certificates/WebToken.h>
 #include <mc/deps/raknet/RakNet.h>
@@ -30,7 +31,6 @@
 #include <mc/world/Minecraft.h>
 #include <mc/world/level/GameplayUserManager.h>
 #include <mc/world/level/Level.h>
-#include <nlohmann/json.hpp>
 
 namespace unite_ban {
 
@@ -40,6 +40,33 @@ struct OnClientAuthenticatedHook;
 
 struct UniteBan::Impl {
 public:
+    struct Config {
+        int                        version           = 1;
+        double                     timeout           = 3;            // 超时时间
+        bool                       autoUploadBanInfo = true;         // 自动上传被封禁玩家的信息
+        std::optional<std::string> token             = std::nullopt; // 服务器令牌
+        struct {                                                     // 定时检查封禁
+            bool enable = true;                                      // 是否启用
+            struct {                                                 // 检查时间间隔
+                ulong min = 10;                                      // 最小时间间隔
+                ulong max = 60;                                      // 最大时间间隔
+            } time;
+        } intervalCheck;
+        struct {                // 定时上传服务器信息
+            bool enable = true; // 是否启用
+            struct {
+                ulong min = 10; // 最小时间间隔
+                ulong max = 60; // 最大时间间隔
+            } time;
+        } uploadServerInfo;
+        struct {                                                                         // 命令配置
+            bool                   enable               = true;                          // 是否启用
+            bool                   playerNameCompletion = true;                          // 是否启用玩家名补全
+            std::string            command              = "uniteban";                    // 命令名称
+            std::string            alias                = "cloudban";                    // 命令别名
+            CommandPermissionLevel permission           = CommandPermissionLevel::Owner; // 命令权限
+        } command;
+    };
     struct RequestData {
         std::string name;
         std::string xuid;
@@ -51,6 +78,7 @@ public:
     };
 
 public:
+    Config                                               mConfig;
     ll::DenseSet<std::string>                            mPlayerNames;
     ll::memory::HookRegistrar<OnClientAuthenticatedHook> mHooks;
     std::shared_ptr<ll::coro::InterruptableSleep>        mSleep{std::make_shared<ll::coro::InterruptableSleep>()};
@@ -59,57 +87,86 @@ public:
 
 public:
     Impl() {
-        ll::coro::keepThis([&]() -> ll::coro::CoroTask<> {
-            auto sleep   = mSleep;
-            auto running = mRunning;
-            while (*running) {
-                co_await sleep->sleepFor(std::chrono::seconds(10));
-                if (!*running) break;
-                try {
-                    auto serverNetworkHandler = ll::service::getServerNetworkHandler();
-                    for (auto& [source, connection] : *serverNetworkHandler->mClients) {
-                        if (!*running) break;
-                        auto requestData = getRequestData(source, *connection->mPrimaryRequest);
-                        if (publish(TryCheckBanEvent(
-                                source,
-                                *connection->mPrimaryRequest,
-                                reinterpret_cast<event::RequestData&>(requestData)
-                            ))) {
-                            continue;
-                        }
-                        if (auto result = checkBan(requestData); result.has_value() && result->has_value()) {
+        auto self       = ll::mod::NativeMod::current();
+        auto configPath = self->getConfigDir() / "config.json";
+        try {
+            ll::config::loadConfig(mConfig, configPath);
+            if (mConfig.intervalCheck.time.min >= mConfig.intervalCheck.time.max) {
+                mConfig.intervalCheck.time.max = mConfig.intervalCheck.time.min + 1;
+            }
+            if (mConfig.uploadServerInfo.time.min >= mConfig.uploadServerInfo.time.max) {
+                mConfig.uploadServerInfo.time.max = mConfig.uploadServerInfo.time.min + 1;
+            }
+        } catch (...) {
+            self->getLogger().error("Failed to load config file"_tr());
+            ll::error_utils::printCurrentException(self->getLogger());
+            std::filesystem::copy_file(
+                configPath,
+                self->getConfigDir() / fmt::format("config-{0:%Y-%m%d %H-%M-%S}.json", fmt::gmtime(std::time(nullptr))),
+                std::filesystem::copy_options::overwrite_existing
+            );
+        }
+        ll::config::saveConfig(mConfig, configPath);
+
+        if (mConfig.intervalCheck.enable) {
+            ll::coro::keepThis([&]() -> ll::coro::CoroTask<> {
+                auto sleep   = mSleep;
+                auto running = mRunning;
+                while (*running) {
+                    co_await sleep->sleepFor(std::chrono::seconds(
+                        ll::random_utils::rand(mConfig.intervalCheck.time.min, mConfig.intervalCheck.time.max)
+                    ));
+                    if (!*running) break;
+                    try {
+                        auto serverNetworkHandler = ll::service::getServerNetworkHandler();
+                        for (auto& [source, connection] : *serverNetworkHandler->mClients) {
                             if (!*running) break;
-                            if (publish(CheckBanFailEvent(
+                            auto requestData = getRequestData(source, *connection->mPrimaryRequest);
+                            if (publish(TryCheckBanEvent(
                                     source,
                                     *connection->mPrimaryRequest,
-                                    reinterpret_cast<event::RequestData&>(requestData),
-                                    **result
+                                    reinterpret_cast<event::RequestData&>(requestData)
                                 ))) {
                                 continue;
                             }
-                            serverNetworkHandler->disconnectClient(
-                                source,
-                                Connection::DisconnectFailReason::Kicked,
-                                "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php"_trl(
-                                    requestData.language,
-                                    **result
-                                ),
-                                std::nullopt,
-                                false
-                            );
+                            if (auto result = checkBan(requestData); result.has_value() && result->has_value()) {
+                                if (!*running) break;
+                                if (publish(CheckBanFailEvent(
+                                        source,
+                                        *connection->mPrimaryRequest,
+                                        reinterpret_cast<event::RequestData&>(requestData),
+                                        **result
+                                    ))) {
+                                    continue;
+                                }
+                                serverNetworkHandler->disconnectClient(
+                                    source,
+                                    Connection::DisconnectFailReason::Kicked,
+                                    "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php"_trl(
+                                        requestData.language,
+                                        **result
+                                    ),
+                                    std::nullopt,
+                                    false
+                                );
+                            }
                         }
-                    }
-                } catch (...) {}
-            }
-            co_return;
-        }).launch(mThreadPool);
-        ll::coro::keepThis([&]() -> ll::coro::CoroTask<> {
-            auto sleep   = mSleep;
-            auto running = mRunning;
-            while (*running) {
-                co_await sleep->sleepFor(std::chrono::seconds(1));
-                if (!*running) break;
-                // clang-format off
+                    } catch (...) {}
+                }
+                co_return;
+            }).launch(mThreadPool);
+        }
+
+        if (mConfig.uploadServerInfo.enable) {
+            ll::coro::keepThis([&]() -> ll::coro::CoroTask<> {
+                auto sleep   = mSleep;
+                auto running = mRunning;
+                while (*running) {
+                    co_await sleep->sleepFor(std::chrono::seconds(
+                        ll::random_utils::rand(mConfig.uploadServerInfo.time.min, mConfig.uploadServerInfo.time.max)
+                    ));
+                    if (!*running) break;
+                    // clang-format off
                 static auto& users = *ll::service::getServerNetworkHandler()->mClients;
                 static auto ports = ll::service::getPropertiesSettings()
                     .transform([](PropertiesSettings& settings) {
@@ -123,7 +180,7 @@ public:
                         cpr::Url{
                             "http://uniteban.xyz:19132/servers.php?action=update"
                         },
-                        cpr::Timeout{3000},
+                        cpr::Timeout{static_cast<int>(mConfig.timeout * 1000.0)},
                         cpr::Body{nlohmann::json{
                             {"mac", getMacs()},
                             {"token", getToken()},
@@ -155,72 +212,96 @@ public:
                         }
                     );
                 } catch (...) {}
-                // clang-format on
-            }
-            co_return;
-        }).launch(mThreadPool);
-
-        for (auto& info : ll::service::PlayerInfo::getInstance().entries()) {
-            mPlayerNames.insert(info.name);
+                    // clang-format on
+                }
+                co_return;
+            }).launch(mThreadPool);
         }
 
-        ll::thread::ServerThreadExecutor::getDefault().execute([&]() -> void {
-            auto& commandRegistrar = ll::command::CommandRegistrar::getInstance();
-            if (commandRegistrar.hasEnum("OfflinePlayer")) {
-                commandRegistrar.setSoftEnumValues("OfflinePlayer", {mPlayerNames.begin(), mPlayerNames.end()});
-            } else {
-                commandRegistrar.tryRegisterSoftEnum("OfflinePlayer", {mPlayerNames.begin(), mPlayerNames.end()});
-            }
-
-            ll::command::CommandRegistrar::getInstance()
-                .getOrCreateCommand("cloudban", "Cloud ban"_tr(), CommandPermissionLevel::GameDirectors)
-                .runtimeOverload()
-                .required("name", ll::command::ParamKind::SoftEnum, "OfflinePlayer")
-                .required("reason", ll::command::ParamKind::String)
-                .execute(
-                    [this](CommandOrigin const& origin, CommandOutput& output, ll::command::RuntimeCommand const& self)
-                        -> void {
-                        auto name   = self["name"].get<ll::command::ParamKind::SoftEnum>();
-                        auto reason = self["reason"].get<ll::command::ParamKind::String>();
-
-                        auto requestData = [&]() -> std::optional<RequestData> {
-                            if (auto* player = origin.getLevel()->getPlayer(name); player && !player->isSimulated()) {
-                                player->disconnect(
-                                    "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php"_trl(
-                                        player->getLocaleCode(),
-                                        reason
-                                    )
-                                );
-                                return getRequestData(player->getNetworkIdentifier(), *player->getConnectionRequest());
-                            } else if (auto info = ll::service::PlayerInfo::getInstance().fromName(name)) {
-                                return RequestData{name, info->xuid, info->uuid, "", "", "", ""};
-                            } else {
-                                return std::nullopt;
-                            }
-                        }();
-
-                        if (!requestData) return output.error("Failed to get player info"_trl(getLanguageCode(origin)));
-
-                        mThreadPool.execute(
-                            [requestData,
-                             reason,
-                             origin = std::shared_ptr{origin.clone()},
-                             output = std::make_shared<CommandOutput>(output),
-                             this]() -> void {
-                                if (auto result = uploadBan(*requestData, reason, getLanguageCode(*origin)); result) {
-                                    output->success("Successfully uploaded ban"_trl(getLanguageCode(*origin)));
-                                } else {
-                                    output->error("Failed to upload ban"_trl(getLanguageCode(*origin)));
-                                    result.error().log(*output);
-                                }
-                                ll::thread::ServerThreadExecutor::getDefault().execute([origin, output]() -> void {
-                                    ll::service::getMinecraft()->mCommands->handleOutput(*origin, *output);
-                                });
-                            }
+        if (mConfig.command.enable) {
+            ll::thread::ServerThreadExecutor::getDefault().execute([&]() -> void {
+                auto& commandRegistrar = ll::command::CommandRegistrar::getInstance();
+                if (mConfig.command.playerNameCompletion) {
+                    for (auto& info : ll::service::PlayerInfo::getInstance().entries()) {
+                        mPlayerNames.insert(info.name);
+                    }
+                    if (commandRegistrar.hasEnum("OfflinePlayer")) {
+                        commandRegistrar.setSoftEnumValues("OfflinePlayer", {mPlayerNames.begin(), mPlayerNames.end()});
+                    } else {
+                        commandRegistrar.tryRegisterSoftEnum(
+                            "OfflinePlayer",
+                            {mPlayerNames.begin(), mPlayerNames.end()}
                         );
                     }
+                }
+
+                auto& cmd = ll::command::CommandRegistrar::getInstance().getOrCreateCommand(
+                    mConfig.command.command,
+                    "Cloud ban"_tr(),
+                    mConfig.command.permission
                 );
-        });
+                if (!mConfig.command.alias.empty()) cmd.alias(mConfig.command.alias);
+                auto overload = cmd.runtimeOverload();
+                if (mConfig.command.playerNameCompletion) {
+                    (void)overload.required("name", ll::command::ParamKind::SoftEnum, "OfflinePlayer");
+                } else {
+                    (void)overload.required("name", ll::command::ParamKind::String);
+                }
+                overload.required("reason", ll::command::ParamKind::String)
+                    .execute(
+                        [this](
+                            CommandOrigin const&               origin,
+                            CommandOutput&                     output,
+                            ll::command::RuntimeCommand const& self
+                        ) -> void {
+                            auto name   = self["name"].get<ll::command::ParamKind::SoftEnum>();
+                            auto reason = self["reason"].get<ll::command::ParamKind::String>();
+
+                            auto requestData = [&]() -> std::optional<RequestData> {
+                                if (auto* player = origin.getLevel()->getPlayer(name);
+                                    player && !player->isSimulated()) {
+                                    player->disconnect(
+                                        "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php"_trl(
+                                            player->getLocaleCode(),
+                                            reason
+                                        )
+                                    );
+                                    return getRequestData(
+                                        player->getNetworkIdentifier(),
+                                        *player->getConnectionRequest()
+                                    );
+                                } else if (auto info = ll::service::PlayerInfo::getInstance().fromName(name)) {
+                                    return RequestData{name, info->xuid, info->uuid, "", "", "", ""};
+                                } else {
+                                    return std::nullopt;
+                                }
+                            }();
+
+                            if (!requestData)
+                                return output.error("Failed to get player info"_trl(getLanguageCode(origin)));
+
+                            mThreadPool.execute(
+                                [requestData,
+                                 reason,
+                                 origin = std::shared_ptr{origin.clone()},
+                                 output = std::make_shared<CommandOutput>(output),
+                                 this]() -> void {
+                                    if (auto result = uploadBan(*requestData, reason, getLanguageCode(*origin));
+                                        result) {
+                                        output->success("Successfully uploaded ban"_trl(getLanguageCode(*origin)));
+                                    } else {
+                                        output->error("Failed to upload ban"_trl(getLanguageCode(*origin)));
+                                        result.error().log(*output);
+                                    }
+                                    ll::thread::ServerThreadExecutor::getDefault().execute([origin, output]() -> void {
+                                        ll::service::getMinecraft()->mCommands->handleOutput(*origin, *output);
+                                    });
+                                }
+                            );
+                        }
+                    );
+            });
+        }
     }
     ~Impl() {
         *mRunning = false;
@@ -241,11 +322,11 @@ public:
         return result;
     }
     std::string const& getToken() {
-        static std::string serverUuid = ll::string_utils::replaceAll(
+        static std::string serverUuid = mConfig.token.value_or(ll::string_utils::replaceAll(
             *ll::file_utils::readFile(ll::mod::getModsRoot() / u8"LeviLamina" / u8"data" / u8"statisticsUuid"),
             "-",
             ""
-        );
+        ));
         return serverUuid;
     }
     std::string getClientIp(NetworkIdentifier const& networkIdentifier) {
@@ -296,7 +377,7 @@ public:
             cpr::Url{
                 "https://uniteban.mcwaf.cn/api.php"
             },
-            cpr::Timeout{3000},
+            cpr::Timeout{static_cast<int>(mConfig.timeout * 1000.0)},
             cpr::Body{ll::reflection::serialize<nlohmann::json>(requestData)->dump()},
             cpr::Header{
                 {"Accept", "application/json"},
@@ -309,11 +390,9 @@ public:
             logger.debug("Response: {0}", response.text);
         }
 
-        // if (response.status_code != 200) {
-        //     return ll::makeStringError(
-        //         "Request failed. status code: {0}, response: {1}"_tr(response.status_code, response.text)
-        //     );
-        // }
+        if (response.status_code != 200 && response.text.empty()) {
+            return ll::makeStringError("Request failed. status code: {0}"_tr(response.status_code));
+        }
 
         auto data = nlohmann::json::parse(response.text);
         if (!data.contains("exists") || !data["exists"].is_boolean()) {
@@ -321,7 +400,9 @@ public:
         }
 
         if (data["exists"].get<bool>()) {
-            mThreadPool.execute([requestData, this]() -> void { uploadBan(requestData); });
+            if (mConfig.autoUploadBanInfo) {
+                mThreadPool.execute([requestData, this]() -> void { uploadBan(requestData); });
+            }
 
             // clang-format off
             return data.contains("reason") && data["reason"].is_string()
@@ -363,7 +444,7 @@ public:
             cpr::Url{
                 "https://uniteban.mcwaf.cn/innerapi.php"
             },
-            cpr::Timeout{3000},
+            cpr::Timeout{static_cast<int>(mConfig.timeout * 1000.0)},
             cpr::Body{
                 ll::reflection::serialize<nlohmann::json>(requestData)
                     .transform([&](nlohmann::json const& json) -> nlohmann::json {
@@ -387,11 +468,9 @@ public:
             logger.debug("Response: {0}", response.text);
         }
 
-        // if (response.status_code != 200) {
-        //     return ll::makeStringError(
-        //         "Request failed. status code: {0}, response: {1}"_tr(response.status_code, response.text)
-        //     );
-        // }
+        if (response.status_code != 200 && response.text.empty()) {
+            return ll::makeStringError("Request failed. status code: {0}"_tr(response.status_code));
+        }
 
         auto data = nlohmann::json::parse(response.text);
         if (!data.contains("status") || !data["status"].is_string()) {
@@ -516,7 +595,8 @@ LL_TYPE_INSTANCE_HOOK(
         } else { // 没有被封禁
             ll::thread::ServerThreadExecutor::getDefault().execute([&, name = requestData.name]() -> void {
                 origin(source, request);
-                if (!name.empty() && !impl.mPlayerNames.contains(name)) {
+                if (impl.mConfig.command.enable && impl.mConfig.command.playerNameCompletion && !name.empty()
+                    && !impl.mPlayerNames.contains(name)) {
                     impl.mPlayerNames.insert(name);
                     ll::command::CommandRegistrar::getInstance().addSoftEnumValues("OfflinePlayer", {name});
                 }

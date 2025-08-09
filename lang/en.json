@@ -1,6 +1,7 @@
 {
     "Failed to load language file": "Failed to load language file",
-    "Request failed. status code: {0}, response: {1}": "Request failed. status code: {0}, response: {1}",
+    "Failed to load config file": "Failed to load config file",
+    "Request failed. status code: {0}": "Request failed. status code: {0}",
     "Invalid response. missing {0} field": "Invalid response. missing {0} field",
     "Failed to check player ban. data: {0}": "Failed to check player ban. data: {0}",
     "Upload failed. response: {0}": "Upload failed. response: {0}",

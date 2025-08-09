@@ -1,6 +1,7 @@
 {
     "Failed to load language file": "语言文件加载失败",
-    "Request failed. status code: {0}, response: {1}": "请求失败。状态码: {0}, 响应: {1}",
+    "Failed to load config file": "配置文件加载失败",
+    "Request failed. status code: {0}": "请求失败。状态码: {0}",
     "Invalid response. missing {0} field": "响应无效。缺少字段: {0}",
     "Failed to check player ban. data: {0}": "检查玩家封禁失败。数据: {0}",
     "Upload failed. response: {0}": "请求封禁失败。响应: {0}",
