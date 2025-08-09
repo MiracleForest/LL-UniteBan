@@ -8,6 +8,7 @@
     "Permission denied. New record created.": "權限不足。已建立新記錄",
     "Permission denied. Device not authorized.": "權限不足。裝置未授權",
     "Insufficient parameters": "參數不足",
+    "Cloud ban": "聯合雲封禁",
     "Failed to get player info": "取得玩家資訊失敗",
     "Successfully uploaded ban": "封禁請求上傳成功",
     "Failed to upload ban": "封禁請求上傳失敗",

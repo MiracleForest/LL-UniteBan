@@ -4,6 +4,26 @@
 #include <ll/api/reflection/Deserialization.h>
 #include <ll/api/reflection/Serialization.h>
 
+namespace mce {
+
+template <class T, class J>
+[[nodiscard]] inline ll::Expected<> deserialize(T& uuid, J const& j) noexcept
+    requires(std::same_as<T, UUID>)
+{
+    if (j.is_string()) {
+        if (auto res = UUID::fromString((std::string const&)j); res != UUID::EMPTY()) {
+            uuid = res;
+            return {};
+        } else {
+            return ll::makeStringError("invalid uuid");
+        }
+    } else {
+        return ll::makeStringError("field must be a string");
+    }
+}
+
+} // namespace mce
+
 namespace unite_ban::event {
 
 void CheckBanBaseEvent::serialize(CompoundTag& nbt) const {
