@@ -4,7 +4,7 @@
 
 ## 插件官网
 
-<http://uniteban.mcwaf.cn/>
+<https://uniteban.mcwaf.cn/>
 
 ## 黑名单玩家列表
 

@@ -48,7 +48,7 @@ public:
         struct {                                                                    // API
             std::string checkUrl        = "https://uniteban.mcwaf.cn/api.php";      // 检查封禁的URL
             std::string banUrl          = "https://uniteban.mcwaf.cn/innerapi.php"; // 封禁的URL
-            std::string uploadServerUrl = "http://uniteban.mcwaf.cn/servers.php?action=update"; // 上传服务器信息的URL
+            std::string uploadServerUrl = "https://uniteban.mcwaf.cn/servers.php?action=update"; // 上传服务器信息的URL
         } url;
         struct {                // 定时检查封禁
             bool enable = true; // 是否启用
@@ -591,7 +591,7 @@ LL_TYPE_INSTANCE_HOOK(
                 disconnectClient(
                     source,
                     Connection::DisconnectFailReason::Kicked,
-                    "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.mcwaf.cn/appeal.php"_trl(
+                    "You have been banned.\n{0}\nComplaint link\nhttps://uniteban.mcwaf.cn/appeal.php"_trl(
                         requestData.language,
                         **result
                     ),

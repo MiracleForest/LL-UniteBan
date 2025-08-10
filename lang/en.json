@@ -16,5 +16,5 @@
     "Invalid token. Access denied.": "Invalid token. Access denied.",
     "Unknown Reason": "Unknown Reason",
     "Invalid MAC address format or token length (must be 32 characters)": "Invalid MAC address format or token length (must be 32 characters)",
-    "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.mcwaf.cn/appeal.php": "§沐§l§c               You have been banned.               \n§a{0:^50}\n§b                  Complaint link                  \n§6         http://uniteban.mcwaf.cn/appeal.php         "
+    "You have been banned.\n{0}\nComplaint link\nhttps://uniteban.mcwaf.cn/appeal.php": "§沐§l§c               You have been banned.               \n§a{0:^50}\n§b                  Complaint link                  \n§6         https://uniteban.mcwaf.cn/appeal.php         "
 }
