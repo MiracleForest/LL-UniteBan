@@ -41,15 +41,20 @@ struct OnClientAuthenticatedHook;
 struct UniteBan::Impl {
 public:
     struct Config {
-        int                        version           = 1;
-        double                     timeout           = 3;            // 超时时间
-        bool                       autoUploadBanInfo = true;         // 自动上传被封禁玩家的信息
-        std::optional<std::string> token             = std::nullopt; // 服务器令牌
-        struct {                                                     // 定时检查封禁
-            bool enable = true;                                      // 是否启用
-            struct {                                                 // 检查时间间隔
-                ulong min = 10;                                      // 最小时间间隔
-                ulong max = 60;                                      // 最大时间间隔
+        int                        version           = 2;
+        double                     timeout           = 3;                           // 超时时间
+        bool                       autoUploadBanInfo = true;                        // 自动上传被封禁玩家的信息
+        std::optional<std::string> token             = std::nullopt;                // 服务器令牌
+        struct {                                                                    // API
+            std::string checkUrl        = "https://uniteban.mcwaf.cn/api.php";      // 检查封禁的URL
+            std::string banUrl          = "https://uniteban.mcwaf.cn/innerapi.php"; // 封禁的URL
+            std::string uploadServerUrl = "http://uniteban.mcwaf.cn/servers.php?action=update"; // 上传服务器信息的URL
+        } url;
+        struct {                // 定时检查封禁
+            bool enable = true; // 是否启用
+            struct {            // 检查时间间隔
+                ulong min = 10; // 最小时间间隔
+                ulong max = 60; // 最大时间间隔
             } time;
         } intervalCheck;
         struct {                // 定时上传服务器信息
@@ -167,21 +172,16 @@ public:
                     ));
                     if (!*running) break;
                     // clang-format off
-                static auto& users = *ll::service::getServerNetworkHandler()->mClients;
-                static auto ports = ll::service::getPropertiesSettings()
-                    .transform([](PropertiesSettings& settings) {
-                        return std::pair{settings.mServerPort, settings.mServerPortv6};
-                    })
-                    .value_or({19132, 19133});
-                static auto& maxNumPlayers = ll::service::getServerNetworkHandler()->mMaxNumPlayers;
+                    static auto& users = *ll::service::getServerNetworkHandler()->mClients;
+                    static auto ports = ll::service::getPropertiesSettings()
+                        .transform([](PropertiesSettings& settings) {
+                            return std::pair{settings.mServerPort, settings.mServerPortv6};
+                        })
+                        .value_or({19132, 19133});
+                    static auto& maxNumPlayers = ll::service::getServerNetworkHandler()->mMaxNumPlayers;
 
-                try {
-                    cpr::Post(
-                        cpr::Url{
-                            "http://uniteban.xyz:19132/servers.php?action=update"
-                        },
-                        cpr::Timeout{static_cast<int>(mConfig.timeout * 1000.0)},
-                        cpr::Body{nlohmann::json{
+                    try {
+                        auto data = nlohmann::json{
                             {"mac", getMacs()},
                             {"token", getToken()},
                             {"portV4", ports.first},
@@ -205,13 +205,18 @@ public:
                                     return result;
                                 }()
                             }
-                        }.dump()},
-                        cpr::Header{
-                            {"Accept", "application/json"},
-                            {"Content-Type", "application/json"}
-                        }
-                    );
-                } catch (...) {}
+                        }.dump();
+                        self->getLogger().debug("Uploading server info, data: {0}", data);
+                        cpr::Post(
+                            cpr::Url{mConfig.url.uploadServerUrl},
+                            cpr::Timeout{static_cast<int>(mConfig.timeout * 1000.0)},
+                            cpr::Body{data},
+                            cpr::Header{
+                                {"Accept", "application/json"},
+                                {"Content-Type", "application/json"}
+                            }
+                        );
+                    } catch (...) {}
                     // clang-format on
                 }
                 co_return;
@@ -376,9 +381,7 @@ public:
 
         // clang-format off
         auto response = cpr::Post(
-            cpr::Url{
-                "https://uniteban.mcwaf.cn/api.php"
-            },
+            cpr::Url{mConfig.url.checkUrl},
             cpr::Timeout{static_cast<int>(mConfig.timeout * 1000.0)},
             cpr::Body{ll::reflection::serialize<nlohmann::json>(requestData)->dump()},
             cpr::Header{
@@ -443,9 +446,7 @@ public:
 
         // clang-format off
         auto response = cpr::Post(
-            cpr::Url{
-                "https://uniteban.mcwaf.cn/innerapi.php"
-            },
+            cpr::Url{mConfig.url.banUrl},
             cpr::Timeout{static_cast<int>(mConfig.timeout * 1000.0)},
             cpr::Body{
                 ll::reflection::serialize<nlohmann::json>(requestData)
@@ -590,7 +591,7 @@ LL_TYPE_INSTANCE_HOOK(
                 disconnectClient(
                     source,
                     Connection::DisconnectFailReason::Kicked,
-                    "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.xyz:19132/appeal.php"_trl(
+                    "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.mcwaf.cn/appeal.php"_trl(
                         requestData.language,
                         **result
                     ),

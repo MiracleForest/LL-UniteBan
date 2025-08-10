@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.3] - 2025-08-10
+
+### Added
+
+- Added url config to config file @zimuya4153
+
 ## [1.1.2] - 2025-08-09
 
 ### Added
@@ -32,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Adapted to LeviLamina 1.4.0 and bds 1.21.93.1 @zimuya4153
+
+## [1.0.3] - 2025-08-10
+
+### Added
+
+- Added url config to config file @zimuya4153
 
 ## [1.0.2] - 2025-08-09
 
@@ -62,7 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Unreleased]: https://github.com/ZMBlocks/LL-UniteBan/compare/v1.1.2...HEAD
 [1.1.2]: https://github.com/ZMBlocks/LL-UniteBan/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/ZMBlocks/LL-UniteBan/compare/v1.1.0...v1.1.1
-[1.1.0]: https://github.com/ZMBlocks/LL-UniteBan/compare/v1.0.2...v1.1.0
+[1.1.0]: https://github.com/ZMBlocks/LL-UniteBan/compare/v1.0.3...v1.1.0
+[1.0.3]: https://github.com/ZMBlocks/LL-UniteBan/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/ZMBlocks/LL-UniteBan/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/ZMBlocks/LL-UniteBan/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/ZMBlocks/LL-UniteBan/releases/tag/v1.0.0
