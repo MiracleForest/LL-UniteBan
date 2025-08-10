@@ -16,5 +16,5 @@
     "Invalid token. Access denied.": "憑證無效。存取遭拒",
     "Unknown Reason": "未知原因",
     "Invalid MAC address format or token length (must be 32 characters)": "MAC位址格式或憑證長度無效（必須為32字元）",
-    "You have been banned.\n{0}\nComplaint link\nhttp://uniteban.mcwaf.cn/appeal.php": "§l§c                   您已被封禁                   \n§a{0:^48}\n§b                    申訴連結                    \n§6        http://uniteban.mcwaf.cn/appeal.php        "
+    "You have been banned.\n{0}\nComplaint link\nhttps://uniteban.mcwaf.cn/appeal.php": "§l§c                   您已被封禁                   \n§a{0:^48}\n§b                    申訴連結                    \n§6        https://uniteban.mcwaf.cn/appeal.php        "
 }
